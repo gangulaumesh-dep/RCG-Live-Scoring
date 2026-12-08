@@ -1,114 +1,117 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { getTeams, readStorage, writeStorage } from '../utils/storage'
+import { recalculatePlayerStats } from '../utils/updatePlayerStats'
 
 function Archive() {
-const navigate = useNavigate()
+  const navigate = useNavigate()
+  const [matches, setMatches] = useState(() => readStorage('allTimeMatches', []))
+  const [teamFilter, setTeamFilter] = useState('')
+  const [sortOrder, setSortOrder] = useState('newest')
 
-const matches =
-JSON.parse(
-localStorage.getItem(
-'allTimeMatches'
-)
-) || []
+  const teams = getTeams()
 
-const deleteMatch = (indexToDelete) => {
-if (
-!window.confirm(
-'Delete this match?'
-)
-) {
-return
-}
+  const deleteMatch = (idToDelete) => {
+    if (!window.confirm('Delete this match?')) {
+      return
+    }
 
-```
-const updatedMatches =
-  matches.filter(
-    (_, index) =>
-      index !== indexToDelete
-  )
+    const updatedAllTime = matches.filter((m) => m.id !== idToDelete)
+    setMatches(updatedAllTime)
+    writeStorage('allTimeMatches', updatedAllTime)
+    recalculatePlayerStats(updatedAllTime, 'allTimePlayerStats')
 
-localStorage.setItem(
-  'allTimeMatches',
-  JSON.stringify(
-    updatedMatches
-  )
-)
+    const seasonMatches = readStorage('matches', [])
+    const updatedSeason = seasonMatches.filter((m) => m.id !== idToDelete)
+    if (updatedSeason.length !== seasonMatches.length) {
+      writeStorage('matches', updatedSeason)
+      recalculatePlayerStats(updatedSeason, 'seasonPlayerStats')
+    }
 
-alert('Match Deleted!')
+    alert('Match Deleted!')
+  }
 
-window.location.reload()
-```
-
-}
-
-return ( <div> <h1>📜 Match Archive</h1>
-
-```
-  {matches
+  const displayed = matches
+    .filter(
+      (m) =>
+        teamFilter === '' ||
+        m.team1 === teamFilter ||
+        m.team2 === teamFilter
+    )
     .slice()
-    .reverse()
-    .map((match, index) => (
 
-      <div
-        key={index}
-        className="record-card"
-      >
+  if (sortOrder === 'newest') {
+    displayed.reverse()
+  }
 
-        <h2>
-          {match.team1} vs {match.team2}
-        </h2>
+  return (
+    <div className="archive-page">
+      <h1>📜 Match Archive</h1>
 
-        <p>
-          🏆 Winner: {match.winner}
-        </p>
+      <div className="rcg-filter-bar centered">
+        <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
+          <option value="">All Teams</option>
+          {teams.map((t) => (
+            <option key={t.id} value={t.shortName}>
+              {t.shortName} - {t.name}
+            </option>
+          ))}
+        </select>
 
-        <p>
-          🏏 {match.team1}: {match.score1}
-        </p>
-
-        <p>
-          🏏 {match.team2}: {match.score2}
-        </p>
-
-        <p>
-          🎯 Toss: {match.tossWinner}
-        </p>
-
-        <p>
-          ⭐ POTM:
-          {' '}
-          {match.manOfTheMatch || '-'}
-        </p>
-
-        <button
-          onClick={() => {
-            localStorage.setItem(
-              'editMatch',
-              JSON.stringify(match)
-            )
-
-            navigate('/add-match')
-          }}
-        >
-          ✏️ Edit Match
-        </button>
-
-        {' '}
-
-        <button
-          onClick={() =>
-            deleteMatch(
-              matches.length - 1 - index
-            )
-          }
-        >
-          🗑️ Delete Match
-        </button>
-
+        <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
+          <option value="newest">Sort: Newest First</option>
+          <option value="oldest">Sort: Oldest First</option>
+        </select>
       </div>
-    ))}
-</div>
 
-)
+      {displayed.length === 0 ? (
+        <p>No archived matches yet.</p>
+      ) : (
+        displayed.map((match, index) => (
+          <div key={match.id ?? index} className="record-card">
+            <h2>
+              {match.team1} vs {match.team2}
+            </h2>
+
+            <p>🏆 Winner: {match.winner}</p>
+
+            <p>
+              🏏 {match.team1}: {match.score1}
+              {match.oversTeam1 ? ` (${match.oversTeam1} ov)` : ''}
+            </p>
+
+            <p>
+              🏏 {match.team2}: {match.score2}
+              {match.oversTeam2 ? ` (${match.oversTeam2} ov)` : ''}
+            </p>
+
+            <p>🎯 Toss: {match.tossWinner || '-'}</p>
+
+            <p>⭐ POTM: {match.manOfTheMatch || '-'}</p>
+
+            <div className="archive-actions">
+              <button onClick={() => navigate(`/matches/${match.id}`)}>
+                📋 Scorecard
+              </button>
+
+              <button
+                onClick={() => {
+                  writeStorage('editMatch', match)
+                  navigate('/add-match')
+                }}
+              >
+                ✏️ Edit Match
+              </button>
+
+              <button onClick={() => deleteMatch(match.id)}>
+                🗑️ Delete Match
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  )
 }
 
 export default Archive

@@ -1,21 +1,16 @@
 import TeamCard from '../components/TeamCard'
-import teamsData from '../data/teams'
+import { computePointsTable, getTeams, readStorage } from '../utils/storage'
 
-const teams =
-  JSON.parse(
-    localStorage.getItem('teams')
-  ) || teamsData
 function Teams() {
+  const teams = computePointsTable(getTeams(), readStorage('matches', []))
+
   return (
     <div className="teams-page">
       <h1>🏏 RCG Teams</h1>
 
       <div className="team-grid">
         {teams.map((team) => (
-          <TeamCard
-            key={team.id}
-            team={team}
-          />
+          <TeamCard key={team.id} team={team} />
         ))}
       </div>
     </div>

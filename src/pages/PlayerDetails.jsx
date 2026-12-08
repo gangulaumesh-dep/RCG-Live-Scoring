@@ -1,133 +1,153 @@
-import { useParams } from 'react-router-dom'
-import playersData from '../data/players'
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { getPlayers } from '../utils/storage'
+import {
+  createEmptyStat,
+  getOverallPlayerStats,
+  getSeasonPlayerStats,
+} from '../utils/updatePlayerStats'
+
+function StatPanel({ title, stat }) {
+  return (
+    <div className="record-card rcg-profile-panel">
+      <h2>{title}</h2>
+
+      <div className="rcg-stat-grid profile-grid">
+        <div className="stat-cell">
+          <span>Matches</span>
+          <strong>{stat.matches || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Runs</span>
+          <strong>{stat.runs || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Highest</span>
+          <strong>{stat.highestScoreDisplay || stat.highestScore || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Bat Avg</span>
+          <strong>{stat.average || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Strike Rate</span>
+          <strong>{stat.strikeRate || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>100s / 50s</span>
+          <strong>
+            {stat.hundreds || 0} / {stat.fifties || 0}
+          </strong>
+        </div>
+        <div className="stat-cell">
+          <span>Wickets</span>
+          <strong>{stat.wickets || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Best Bowl</span>
+          <strong>{stat.bestFigures || '0/0'}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Economy</span>
+          <strong>{stat.economy || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>Bowl Avg</span>
+          <strong>{stat.bowlAverage || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>3W Hauls</span>
+          <strong>{stat.threeWickets || 0}</strong>
+        </div>
+        <div className="stat-cell">
+          <span>5W Hauls</span>
+          <strong>{stat.fiveWickets || 0}</strong>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function PlayerDetails() {
   const { id } = useParams()
+  const navigate = useNavigate()
+  const [viewMode, setViewMode] = useState('both')
 
-  const players =
-    JSON.parse(
-      localStorage.getItem('players')
-    ) || playersData
+  const players = getPlayers()
+  const player = players.find((p) => p.id === Number(id))
 
-  const player = players.find(
-    (p) => p.id === Number(id)
-  )
-
-  const stats =
-    JSON.parse(
-      localStorage.getItem(
-        'allTimePlayerStats'
-      )
-    ) || {}
+  const overallMap = getOverallPlayerStats()
+  const seasonMap = getSeasonPlayerStats()
 
   if (!player) {
     return <h2>Player Not Found</h2>
   }
 
-  const playerStat =
-  stats[player.name] || {
-    matches: 0,
-    runs: 0,
-    wickets: 0,
-    highestScore: 0,
-    balls: 0,
-    fifties: 0,
-    hundreds: 0,
-    bestFigures: 0,
-overs: 0,
-runsConceded: 0,
-threeWickets: 0,
-fiveWickets: 0
+  const overallStat = overallMap[player.name] || createEmptyStat()
+  const rawSeasonStat = seasonMap[player.name] || createEmptyStat()
+  const seasonStat = {
+    ...rawSeasonStat,
+    average:
+      rawSeasonStat.matches > 0
+        ? Number((rawSeasonStat.runs / rawSeasonStat.matches).toFixed(2))
+        : 0,
+    strikeRate:
+      rawSeasonStat.balls > 0
+        ? Number(((rawSeasonStat.runs / rawSeasonStat.balls) * 100).toFixed(2))
+        : 0,
+    economy:
+      rawSeasonStat.overs > 0
+        ? Number((rawSeasonStat.runsConceded / rawSeasonStat.overs).toFixed(2))
+        : 0,
+    bowlAverage:
+      rawSeasonStat.wickets > 0
+        ? Number((rawSeasonStat.runsConceded / rawSeasonStat.wickets).toFixed(2))
+        : 0,
   }
-   
+
   return (
-    <div>
-      <h1>{player.name}</h1>
+    <div className="team-details">
+      <div className="rcg-profile-header">
+        <div>
+          <h1>{player.name}</h1>
+          <p className="rcg-sub">
+            <span className="team-pill">{player.team}</span>
+            <span className={`role-badge ${player.role}`}>{player.role}</span>
+          </p>
+        </div>
 
-      <h3>Team: {player.team}</h3>
+        <div className="rcg-filter-bar">
+          <select
+            value={player.id}
+            onChange={(e) => navigate(`/players/${e.target.value}`)}
+          >
+            {players.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.team})
+              </option>
+            ))}
+          </select>
 
-      <h3>Role: {player.role}</h3>
+          <select
+            value={viewMode}
+            onChange={(e) => setViewMode(e.target.value)}
+          >
+            <option value="both">View: Overall + Current Season</option>
+            <option value="overall">View: Overall Career (From S1)</option>
+            <option value="season">View: Current Season Only</option>
+          </select>
+        </div>
+      </div>
 
-      <p>
-        Matches: {playerStat.matches}
-      </p>
+      <div className="rcg-profile-panels">
+        {(viewMode === 'both' || viewMode === 'overall') && (
+          <StatPanel title="🌍 Overall Career Stats (From Season 1)" stat={overallStat} />
+        )}
 
-      <p>
-        Runs: {playerStat.runs}
-      </p>
-<p>
-  Highest Score:
-  {' '}
-  {playerStat.highestScore || 0}
-</p>
-
-<p>
-  50s:
-  {' '}
-  {playerStat.fifties || 0}
-</p>
-
-<p>
-  100s:
-  {' '}
-  {playerStat.hundreds || 0}
-</p>
-
-<p>
-  Strike Rate:
-  {' '}
-  {playerStat.balls
-    ? (
-        (playerStat.runs /
-          playerStat.balls) *
-        100
-      ).toFixed(2)
-    : 0}
-</p>
-
-<p>
-  Average:
-  {' '}
-  {playerStat.matches
-    ? (
-        playerStat.runs /
-        playerStat.matches
-      ).toFixed(2)
-    : 0}
-</p>
-
-<p>
-  Wickets:
-  {' '}
-  {playerStat.wickets}
-</p>
- 
- <p>
-  Best Figures:
-  {playerStat.bestFigures}
-</p>
-
-<p>
-  Economy:
-  {
-    playerStat.overs
-      ? (
-          playerStat.runsConceded /
-          playerStat.overs
-        ).toFixed(2)
-      : 0
-  }
-</p>
-
-<p>
-  3W Hauls:
-  {playerStat.threeWickets}
-</p>
-
-<p>
-  5W Hauls:
-  {playerStat.fiveWickets}
-</p>
+        {(viewMode === 'both' || viewMode === 'season') && (
+          <StatPanel title="🔥 Current Season Stats" stat={seasonStat} />
+        )}
+      </div>
     </div>
   )
 }

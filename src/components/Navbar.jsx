@@ -1,29 +1,42 @@
-import { Link } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 
 function Navbar() {
+  const navItems = [
+    { to: '/', label: 'Home' },
+    { to: '/add-match', label: 'Live / Add Match' },
+    { to: '/matches', label: 'Matches' },
+    { to: '/pointstable', label: 'Points Table' },
+    { to: '/teams', label: 'Teams' },
+    { to: '/players', label: 'Players' },
+    { to: '/rankings', label: 'Rankings' },
+    { to: '/records', label: 'Records' },
+    { to: '/playoffs', label: 'Playoffs' },
+    { to: '/history', label: 'History' },
+    { to: '/halloffame', label: 'Hall Of Fame' },
+    { to: '/seasonmanagement', label: 'Season & Bonus' },
+    { to: '/squadmanagement', label: 'Squads' },
+    { to: '/archive', label: 'Archive' },
+  ]
+
   return (
     <nav className="navbar">
-      <h1 className="logo">
-        🏏 RCG Live Scoring
-      </h1>
+      <div className="nav-brand">
+        <span className="brand-badge">RCG</span>
+        <h1 className="logo">🏏 RCG Live Scoring</h1>
+      </div>
 
       <ul className="nav-links">
-        <li><Link to="/">Home</Link></li>
-        <li><Link to="/teams">Teams</Link></li>
-        <li><Link to="/players">Players</Link></li>
-        <li><Link to="/matches">Matches</Link></li>
-        <li><Link to="/pointstable">Points Table</Link></li>
-        <li><Link to="/rankings">Rankings</Link></li>
-        <li><Link to="/records">Records</Link></li>
-        <li><Link to="/playoffs">Playoffs</Link></li>
-        <li><Link to="/history">History</Link></li>
-        <li><Link to="/halloffame">Hall Of Fame</Link></li>
-        <li><Link to="/seasonmanagement">Season Management</Link></li>
-        <li>
-  <Link to="/archive">
-    Match Archive
-  </Link>
-</li>
+        {navItems.map((item) => (
+          <li key={item.to}>
+            <NavLink
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => (isActive ? 'nav-active' : '')}
+            >
+              {item.label}
+            </NavLink>
+          </li>
+        ))}
       </ul>
     </nav>
   )

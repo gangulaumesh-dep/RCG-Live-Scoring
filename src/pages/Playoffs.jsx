@@ -1,283 +1,370 @@
 import { useState, useEffect } from 'react'
-import teams from '../data/teams'
+import { useNavigate } from 'react-router-dom'
+import { simulateFiveOverMatch, simulateGrandFinal4Innings } from '../utils/matchSimulator'
+import { computePointsTable, getTeams, readStorage, writeStorage } from '../utils/storage'
+import { updatePlayerStats } from '../utils/updatePlayerStats'
+
+function PlayoffMatchCard({
+  title,
+  teamA,
+  teamB,
+  winner,
+  simResult,
+  onSelectWinner,
+  onSimulate,
+}) {
+  return (
+    <div className="record-card">
+      <div className="rcg-card-top">
+        <h2>{title}</h2>
+        {winner && <span className="rcg-live-pill">Winner: {winner}</span>}
+      </div>
+
+      <p>
+        <strong>{teamA}</strong> vs <strong>{teamB}</strong>
+      </p>
+
+      {simResult && (
+        <p className="rcg-meta-text">
+          🎲 {simResult.team1}: {simResult.score1} vs {simResult.team2}: {simResult.score2} ·{' '}
+          <strong>{simResult.result}</strong> · ⭐ {simResult.manOfTheMatch}
+        </p>
+      )}
+
+      <div className="rcg-filter-bar">
+        <select value={winner} onChange={(e) => onSelectWinner(e.target.value)}>
+          <option value="">Select Winner</option>
+          {teamA && <option value={teamA}>{teamA}</option>}
+          {teamB && <option value={teamB}>{teamB}</option>}
+        </select>
+
+        <button
+          type="button"
+          onClick={onSimulate}
+          disabled={!teamA || !teamB}
+        >
+          🎲 Simulate {title.split(' ')[0]}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 function Playoffs() {
-  const matches =
-    JSON.parse(localStorage.getItem('matches')) || []
-
-  const table = teams.map((team) => ({
-    ...team,
-    matches: 0,
-    wins: 0,
-    losses: 0,
-    points: 0
-  }))
-
-  matches.forEach((match) => {
-    const team1 = table.find(
-      (t) => t.shortName === match.team1
-    )
-
-    const team2 = table.find(
-      (t) => t.shortName === match.team2
-    )
-
-    if (!team1 || !team2) return
-
-    team1.matches++
-    team2.matches++
-
-    if (match.winner === team1.shortName) {
-      team1.wins++
-      team1.points += 2
-      team2.losses++
-    }
-
-    if (match.winner === team2.shortName) {
-      team2.wins++
-      team2.points += 2
-      team1.losses++
-    }
-  })
-
-  const sortedTeams = table.sort(
-    (a, b) => b.points - a.points
-  )
-
+  const navigate = useNavigate()
+  const sortedTeams = computePointsTable(getTeams(), readStorage('matches', []))
   const top6 = sortedTeams.slice(0, 6)
-  const [winnerQ1, setWinnerQ1] = useState('')
-  const [winnerE1, setWinnerE1] = useState('')
-  const [winnerE2, setWinnerE2] = useState('')
-  const [winnerQ2, setWinnerQ2] = useState('')
-const [winnerQ3, setWinnerQ3] = useState('')
-  const [winnerQ4, setWinnerQ4] = useState('')
-const [champion, setChampion] = useState('')
-  const loserQ1 =
-  winnerQ1 === top6[0]?.shortName
-    ? top6[1]?.shortName
-    : top6[0]?.shortName
-   const loserQ2 =
-  winnerQ2 === winnerQ1
-    ? winnerE1
-    : winnerQ1
-    const runnerUp =
-  champion
-    ? (champion === winnerQ2
-        ? winnerQ4
-        : winnerQ2)
+
+  const [leagueCompleted, setLeagueCompleted] = useState(
+    () => readStorage('leagueCompleted', false) === true
+  )
+  const [recordSimulatedStats, setRecordSimulatedStats] = useState(true)
+  const [saved] = useState(() => readStorage('playoffs', {}))
+
+  const [winnerE1, setWinnerE1] = useState(saved.winnerE1 || '')
+  const [winnerE2, setWinnerE2] = useState(saved.winnerE2 || '')
+  const [winnerQ1, setWinnerQ1] = useState(saved.winnerQ1 || '')
+  const [winnerE3, setWinnerE3] = useState(saved.winnerE3 || '')
+  const [winnerQ2, setWinnerQ2] = useState(saved.winnerQ2 || '')
+  const [champion, setChampion] = useState(saved.champion || '')
+  const [simLogs, setSimLogs] = useState(() => saved.simLogs || {})
+
+  const team5 = top6[4]?.shortName || ''
+  const team6 = top6[5]?.shortName || ''
+  const team4 = top6[3]?.shortName || ''
+  const team3 = top6[2]?.shortName || ''
+  const team1 = top6[0]?.shortName || ''
+  const team2 = top6[1]?.shortName || ''
+
+  const loserQ1 = winnerQ1
+    ? winnerQ1 === team1
+      ? team2
+      : team1
     : ''
-    useEffect(() => {
-  if (champion) {
-    localStorage.setItem(
-      'seasonResult',
-      JSON.stringify({
+
+  const runnerUp = champion
+    ? champion === winnerQ1
+      ? winnerQ2
+      : winnerQ1
+    : ''
+
+  useEffect(() => {
+    writeStorage('playoffs', {
+      winnerE1,
+      winnerE2,
+      winnerQ1,
+      winnerE3,
+      winnerQ2,
+      champion,
+      simLogs,
+    })
+
+    if (champion) {
+      writeStorage('seasonResult', {
         champion,
-        runnerUp
+        runnerUp,
       })
+    }
+  }, [winnerE1, winnerE2, winnerQ1, winnerE3, winnerQ2, champion, runnerUp, simLogs])
+
+  const persistSimulatedMatch = (matchObj) => {
+    if (!recordSimulatedStats) return
+    const seasonMatches = readStorage('matches', [])
+    writeStorage('matches', [...seasonMatches, matchObj])
+    const allTime = readStorage('allTimeMatches', [])
+    writeStorage('allTimeMatches', [...allTime, matchObj])
+    updatePlayerStats(matchObj)
+  }
+
+  const handleE1Change = (value) => {
+    setWinnerE1(value)
+    setWinnerE3('')
+    setWinnerQ2('')
+    setChampion('')
+  }
+
+  const handleE2Change = (value) => {
+    setWinnerE2(value)
+    setWinnerE3('')
+    setWinnerQ2('')
+    setChampion('')
+  }
+
+  const handleQ1Change = (value) => {
+    setWinnerQ1(value)
+    setWinnerQ2('')
+    setChampion('')
+  }
+
+  const handleE3Change = (value) => {
+    setWinnerE3(value)
+    setWinnerQ2('')
+    setChampion('')
+  }
+
+  const handleQ2Change = (value) => {
+    setWinnerQ2(value)
+    setChampion('')
+  }
+
+  const runSim = (key, tA, tB, onWin) => {
+    if (!tA || !tB) return
+    const sim = { ...simulateFiveOverMatch(tA, tB), isPlayoff: true, playoffRound: key }
+    persistSimulatedMatch(sim)
+    setSimLogs((prev) => ({ ...prev, [key]: sim }))
+    onWin(sim.winner)
+  }
+
+  const runGrandFinalSim = () => {
+    if (!winnerQ1 || !winnerQ2) return
+    const sim = {
+      ...simulateGrandFinal4Innings(winnerQ1, winnerQ2),
+      isPlayoff: true,
+      playoffRound: 'Final',
+    }
+    persistSimulatedMatch(sim)
+    setSimLogs((prev) => ({ ...prev, Final: sim }))
+    setChampion(sim.winner)
+  }
+
+  const openGrandFinalEntry = () => {
+    writeStorage('finalSetup', {
+      team1: winnerQ1,
+      team2: winnerQ2,
+      isGrandFinal: true,
+    })
+    navigate('/add-match')
+  }
+
+  if (!leagueCompleted) {
+    return (
+      <div className="playoffs-page">
+        <h1>🏆 Playoffs</h1>
+
+        <div className="record-card">
+          <span className="rcg-live-pill">LEAGUE STAGE IN PROGRESS</span>
+          <h2>🔒 Playoffs Unlock After League Stage Completion</h2>
+          <p className="page-subtitle">
+            Complete all league matches on the Points Table, then click below to lock the Top 6 qualifiers and start Playoffs.
+          </p>
+
+          <h3>Current Top 6 Preview</h3>
+          {top6.map((team, index) => (
+            <p key={team.id}>
+              Rank {index + 1} - <strong>{team.shortName}</strong> ({team.points} Pts · NRR{' '}
+              {Number(team.nrr) >= 0 ? `+${team.nrr}` : team.nrr})
+            </p>
+          ))}
+
+          <div className="archive-actions">
+            <button
+              type="button"
+              onClick={() => {
+                writeStorage('leagueCompleted', true)
+                setLeagueCompleted(true)
+              }}
+            >
+              🏁 League Completed · Open Playoffs
+            </button>
+
+            <button type="button" onClick={() => navigate('/pointstable')}>
+              📊 View Points Table
+            </button>
+          </div>
+        </div>
+      </div>
     )
   }
-}, [champion, runnerUp])
+
   return (
+    <div className="playoffs-page">
+      <h1>🏆 Playoffs Bracket</h1>
 
-    <div>
-      <h1>🏆 Playoffs</h1>
+      <div className="rcg-filter-bar centered">
+        <label className="not-out-label">
+          <input
+            type="checkbox"
+            checked={recordSimulatedStats}
+            onChange={(e) => setRecordSimulatedStats(e.target.checked)}
+          />
+          Save simulated playoff matches to Archive &amp; Player Stats
+        </label>
 
-      <h2>Qualified Teams</h2>
+        <button
+          type="button"
+          onClick={() => {
+            writeStorage('leagueCompleted', false)
+            setLeagueCompleted(false)
+          }}
+        >
+          ↩️ Reopen League Stage
+        </button>
+      </div>
 
-      {top6.map((team, index) => (
-        <p key={team.id}>
-          Rank {index + 1} - {team.shortName}
-        </p>
-      ))}
+      <div className="record-card">
+        <h2>Qualified Top 6 Teams</h2>
+        <div className="dashboard-grid">
+          {top6.map((team, index) => (
+            <div key={team.id} className="stat-cell">
+              <span>Rank #{index + 1}</span>
+              <strong>
+                {team.shortName} ({team.points} Pts)
+              </strong>
+            </div>
+          ))}
+        </div>
+      </div>
 
-      <hr />
+      <div className="dashboard-grid">
+        <PlayoffMatchCard
+          title="E1 (5th vs 6th)"
+          teamA={team5}
+          teamB={team6}
+          winner={winnerE1}
+          simResult={simLogs.E1}
+          onSelectWinner={handleE1Change}
+          onSimulate={() => runSim('E1', team5, team6, handleE1Change)}
+        />
 
-      <h2>Q1</h2>
-      <p>
-        {top6[0]?.shortName} vs {top6[1]?.shortName}
-      </p>
-        <select
-  value={winnerQ1}
-  onChange={(e) =>
-    setWinnerQ1(e.target.value)
-  }
->
-  <option value="">Select Winner</option>
+        <PlayoffMatchCard
+          title="E2 (4th vs 3rd)"
+          teamA={team4}
+          teamB={team3}
+          winner={winnerE2}
+          simResult={simLogs.E2}
+          onSelectWinner={handleE2Change}
+          onSimulate={() => runSim('E2', team4, team3, handleE2Change)}
+        />
 
-  <option value={top6[0]?.shortName}>
-    {top6[0]?.shortName}
-  </option>
+        <PlayoffMatchCard
+          title="Q1 (1st vs 2nd)"
+          teamA={team1}
+          teamB={team2}
+          winner={winnerQ1}
+          simResult={simLogs.Q1}
+          onSelectWinner={handleQ1Change}
+          onSimulate={() => runSim('Q1', team1, team2, handleQ1Change)}
+        />
+      </div>
 
-  <option value={top6[1]?.shortName}>
-    {top6[1]?.shortName}
-  </option>
-</select>
-      <h2>E1</h2>
-      <p>
-        {top6[2]?.shortName} vs {top6[3]?.shortName}
-      </p>
-        <select
-  value={winnerE1}
-  onChange={(e) =>
-    setWinnerE1(e.target.value)
-  }
->
-  <option value="">Select Winner</option>
+      {winnerE1 && winnerE2 && (
+        <div className="dashboard-grid">
+          <PlayoffMatchCard
+            title="E3 (E1 Winner vs E2 Winner)"
+            teamA={winnerE1}
+            teamB={winnerE2}
+            winner={winnerE3}
+            simResult={simLogs.E3}
+            onSelectWinner={handleE3Change}
+            onSimulate={() => runSim('E3', winnerE1, winnerE2, handleE3Change)}
+          />
+        </div>
+      )}
 
-  <option value={top6[2]?.shortName}>
-    {top6[2]?.shortName}
-  </option>
+      {winnerQ1 && winnerE3 && (
+        <div className="dashboard-grid">
+          <PlayoffMatchCard
+            title="Q2 (Q1 Loser vs E3 Winner)"
+            teamA={loserQ1}
+            teamB={winnerE3}
+            winner={winnerQ2}
+            simResult={simLogs.Q2}
+            onSelectWinner={handleQ2Change}
+            onSimulate={() => runSim('Q2', loserQ1, winnerE3, handleQ2Change)}
+          />
+        </div>
+      )}
 
-  <option value={top6[3]?.shortName}>
-    {top6[3]?.shortName}
-  </option>
-</select>
-      <h2>E2</h2>
-      <p>
-        {top6[4]?.shortName} vs {top6[5]?.shortName}
-      </p>
-        <select
-  value={winnerE2}
-  onChange={(e) =>
-    setWinnerE2(e.target.value)
-  }
->
-  <option value="">Select Winner</option>
+      {winnerQ1 && winnerQ2 && (
+        <div className="record-card" style={{ marginTop: 18 }}>
+          <span className="rcg-live-pill">🏆 GRAND FINAL · 4 INNINGS (2 PER TEAM)</span>
+          <h2>
+            Grand Final: {winnerQ1} (Q1 Winner) vs {winnerQ2} (Q2 Winner)
+          </h2>
+          <p className="page-subtitle">
+            Each team plays 2 innings (4 total innings). Playing 11 can change between Innings 1 &amp; Innings 2.
+          </p>
 
-  <option value={top6[4]?.shortName}>
-    {top6[4]?.shortName}
-  </option>
+          {simLogs.Final && (
+            <div className="record-card">
+              <p>
+                <strong>1st Innings:</strong> {simLogs.Final.battingTeam} {simLogs.Final.inn1Score} ·{' '}
+                <strong>2nd Innings:</strong> {simLogs.Final.battingTeam2} {simLogs.Final.inn2Score}
+              </p>
+              <p>
+                <strong>3rd Innings:</strong> {simLogs.Final.battingTeam3} {simLogs.Final.inn3Score} ·{' '}
+                <strong>4th Innings:</strong> {simLogs.Final.battingTeam4} {simLogs.Final.inn4Score}
+              </p>
+              <p className="rcg-result-text">
+                {simLogs.Final.result} · ⭐ POTM: {simLogs.Final.manOfTheMatch}
+              </p>
+            </div>
+          )}
 
-  <option value={top6[5]?.shortName}>
-    {top6[5]?.shortName}
-  </option>
-</select>
- 
+          <div className="rcg-filter-bar">
+            <select value={champion} onChange={(e) => setChampion(e.target.value)}>
+              <option value="">Select Grand Final Champion</option>
+              <option value={winnerQ1}>{winnerQ1}</option>
+              <option value={winnerQ2}>{winnerQ2}</option>
+            </select>
 
+            <button type="button" onClick={runGrandFinalSim}>
+              🎲 Simulate 4-Innings Grand Final
+            </button>
 
-{winnerQ1 && winnerE1 && (
-  <>
-    <h2>Q2</h2>
+            <button type="button" onClick={openGrandFinalEntry}>
+              📝 Enter / Scan 4-Innings Final Scorecard
+            </button>
+          </div>
+        </div>
+      )}
 
-    <p>
-      {winnerQ1} vs {winnerE1}
-    </p>
-  
-  <select
-  value={winnerQ2}
-  onChange={(e) =>
-    setWinnerQ2(e.target.value)
-  }
->
-  <option value="">Select Winner</option>
-
-  <option value={winnerQ1}>
-    {winnerQ1}
-  </option>
-
-  <option value={winnerE1}>
-    {winnerE1}
-  </option>
-</select>
-</>
-)}
-
-{winnerQ1 && winnerE2 && (
-  <>
-    <h2>Q3</h2>
-
-    <p>
-      {loserQ1} vs {winnerE2}
-    </p>
-  
-   <select
-  value={winnerQ3}
-  onChange={(e) =>
-    setWinnerQ3(e.target.value)
-  }
->
-  <option value="">Select Winner</option>
-
-  <option value={loserQ1}>
-    {loserQ1}
-  </option>
-
-  <option value={winnerE2}>
-    {winnerE2}
-  </option>
-</select>
- </>
-)}
-  {winnerQ2 && winnerQ3 && (
-  <>
-    <h2>Q4</h2>
-
-    <p>
-      {winnerQ3} vs {loserQ2}
-    </p>
-
-  <select
-  value={winnerQ4}
-  onChange={(e) =>
-    setWinnerQ4(e.target.value)
-  }
->
-  <option value="">
-    Select Winner
-  </option>
-
-  <option value={winnerQ3}>
-    {winnerQ3}
-  </option>
-
-  <option value={loserQ2}>
-    {loserQ2}
-  </option>
-</select>
-  </>
-)}
-  {winnerQ2 && winnerQ4 && (
-  <>
-    <h2>🏆 Final</h2>
-
-    <p>
-      {winnerQ2} vs {winnerQ4}
-    </p>
-
-    <select
-      value={champion}
-      onChange={(e) =>
-        setChampion(e.target.value)
-      }
-    >
-      <option value="">
-        Select Champion
-      </option>
-
-      <option value={winnerQ2}>
-        {winnerQ2}
-      </option>
-
-      <option value={winnerQ4}>
-        {winnerQ4}
-      </option>
-    </select>
-  </>
-)}
-
-{champion && (
-  <>
-    <hr />
-
-    <h1>
-      🏆 Champion: {champion}
-    </h1>
-
-    <h2>
-      🥈 Runner-Up: {runnerUp}
-    </h2>
-  </>
-)}
+      {champion && (
+        <div className="record-card" style={{ marginTop: 18 }}>
+          <h1>🏆 Champion: {champion}</h1>
+          <h2>🥈 Runner-Up: {runnerUp}</h2>
+        </div>
+      )}
     </div>
   )
 }
