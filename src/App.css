@@ -982,4 +982,30 @@ tr:hover td {
   }
 }
 
+/* Match Director Controls */
+.intent-btn {
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: none;
+  padding: 7px 12px;
+  margin: 4px;
+  font-size: 0.84rem;
+}
+
+.intent-btn.active-intent {
+  background: linear-gradient(135deg, #10b981, #38bdf8);
+  color: #050814;
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+}
+
+.director-scoreboard {
+  border-left: 5px solid #10b981;
+  background:
+    radial-gradient(circle at 95% 15%, rgba(16, 185, 129, 0.16), transparent 50%),
+    linear-gradient(155deg, rgba(15, 23, 42, 0.98), rgba(24, 35, 62, 0.95));
+}
+
+
 

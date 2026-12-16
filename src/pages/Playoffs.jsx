@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { simulateFiveOverMatch, simulateGrandFinal4Innings } from '../utils/matchSimulator'
+import { simulateGrandFinal4Innings, simulateLeagueMatch } from '../utils/matchSimulator'
 import { computePointsTable, getTeams, readStorage, writeStorage } from '../utils/storage'
 import { saveOrReplaceSimulatedMatch } from '../utils/updatePlayerStats'
 
@@ -12,6 +12,7 @@ function PlayoffMatchCard({
   simResult,
   onSelectWinner,
   onSimulate,
+  onPlayLive,
 }) {
   return (
     <div className="record-card">
@@ -21,7 +22,8 @@ function PlayoffMatchCard({
       </div>
 
       <p>
-        <strong>{teamA}</strong> vs <strong>{teamB}</strong>
+        <strong>{teamA}</strong> vs <strong>{teamB}</strong>{' '}
+        <span className="mode-chip">20 Overs</span>
       </p>
 
       {simResult && (
@@ -43,7 +45,15 @@ function PlayoffMatchCard({
           onClick={onSimulate}
           disabled={!teamA || !teamB}
         >
-          🎲 Simulate {title.split(' ')[0]}
+          🎲 Sim 20 Ov ({title.split(' ')[0]})
+        </button>
+
+        <button
+          type="button"
+          onClick={onPlayLive}
+          disabled={!teamA || !teamB}
+        >
+          🎮 Play 20 Ov Live
         </button>
       </div>
     </div>
@@ -147,7 +157,7 @@ function Playoffs() {
     if (!tA || !tB) return
     const prevId = simLogs[key]?.id || null
     const sim = {
-      ...simulateFiveOverMatch(tA, tB),
+      ...simulateLeagueMatch(tA, tB, 20),
       isPlayoff: true,
       playoffRound: key,
       simSlotKey: `playoff_${key}`,
@@ -155,6 +165,20 @@ function Playoffs() {
     persistSimulatedMatch(sim, prevId)
     setSimLogs((prev) => ({ ...prev, [key]: sim }))
     onWin(sim.winner)
+  }
+
+  const openLivePlayoff = (key, tA, tB, isGrandFinal = false) => {
+    if (!tA || !tB) return
+    writeStorage('playoffMatchSetup', {
+      team1: tA,
+      team2: tB,
+      overs: 20,
+      isPlayoff: true,
+      playoffRound: key,
+      isGrandFinal,
+      simSlotKey: `playoff_${key}`,
+    })
+    navigate('/add-match')
   }
 
   const runGrandFinalSim = () => {
@@ -177,19 +201,20 @@ function Playoffs() {
       team2: winnerQ2,
       isGrandFinal: true,
     })
+    localStorage.removeItem('playoffMatchSetup')
     navigate('/add-match')
   }
 
   if (!leagueCompleted) {
     return (
       <div className="playoffs-page">
-        <h1>🏆 Playoffs</h1>
+        <h1>🏆 Playoffs (20-Over Format)</h1>
 
         <div className="record-card">
           <span className="rcg-live-pill">LEAGUE STAGE IN PROGRESS</span>
           <h2>🔒 Playoffs Unlock After League Stage Completion</h2>
           <p className="page-subtitle">
-            Complete all league matches on the Points Table, then click below to lock the Top 6 qualifiers and start Playoffs.
+            League stage is 5 Overs. Once completed, all Playoffs (E1, E2, Q1, E3, Q2) run in 20-Over format, followed by the 4-Innings Grand Final.
           </p>
 
           <h3>Current Top 6 Preview</h3>
@@ -208,7 +233,7 @@ function Playoffs() {
                 setLeagueCompleted(true)
               }}
             >
-              🏁 League Completed · Open Playoffs
+              🏁 League Completed · Open 20-Ov Playoffs
             </button>
 
             <button type="button" onClick={() => navigate('/pointstable')}>
@@ -222,7 +247,7 @@ function Playoffs() {
 
   return (
     <div className="playoffs-page">
-      <h1>🏆 Playoffs Bracket</h1>
+      <h1>🏆 Playoffs Bracket (20-Over Format)</h1>
 
       <div className="rcg-filter-bar centered">
         <label className="not-out-label">
@@ -268,6 +293,7 @@ function Playoffs() {
           simResult={simLogs.E1}
           onSelectWinner={handleE1Change}
           onSimulate={() => runSim('E1', team5, team6, handleE1Change)}
+          onPlayLive={() => openLivePlayoff('E1', team5, team6, false)}
         />
 
         <PlayoffMatchCard
@@ -278,6 +304,7 @@ function Playoffs() {
           simResult={simLogs.E2}
           onSelectWinner={handleE2Change}
           onSimulate={() => runSim('E2', team4, team3, handleE2Change)}
+          onPlayLive={() => openLivePlayoff('E2', team4, team3, false)}
         />
 
         <PlayoffMatchCard
@@ -288,6 +315,7 @@ function Playoffs() {
           simResult={simLogs.Q1}
           onSelectWinner={handleQ1Change}
           onSimulate={() => runSim('Q1', team1, team2, handleQ1Change)}
+          onPlayLive={() => openLivePlayoff('Q1', team1, team2, false)}
         />
       </div>
 
@@ -301,6 +329,7 @@ function Playoffs() {
             simResult={simLogs.E3}
             onSelectWinner={handleE3Change}
             onSimulate={() => runSim('E3', winnerE1, winnerE2, handleE3Change)}
+            onPlayLive={() => openLivePlayoff('E3', winnerE1, winnerE2, false)}
           />
         </div>
       )}
@@ -315,13 +344,14 @@ function Playoffs() {
             simResult={simLogs.Q2}
             onSelectWinner={handleQ2Change}
             onSimulate={() => runSim('Q2', loserQ1, winnerE3, handleQ2Change)}
+            onPlayLive={() => openLivePlayoff('Q2', loserQ1, winnerE3, false)}
           />
         </div>
       )}
 
       {winnerQ1 && winnerQ2 && (
         <div className="record-card" style={{ marginTop: 18 }}>
-          <span className="rcg-live-pill">🏆 GRAND FINAL · 4 INNINGS (2 PER TEAM)</span>
+          <span className="rcg-live-pill">🏆 GRAND FINAL · 4 INNINGS (2 × 20 OV PER TEAM)</span>
           <h2>
             Grand Final: {winnerQ1} (Q1 Winner) vs {winnerQ2} (Q2 Winner)
           </h2>
@@ -354,6 +384,13 @@ function Playoffs() {
 
             <button type="button" onClick={runGrandFinalSim}>
               🎲 Simulate 4-Innings Grand Final
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openLivePlayoff('Final', winnerQ1, winnerQ2, true)}
+            >
+              🎮 Play 4-Inn Final Live
             </button>
 
             <button type="button" onClick={openGrandFinalEntry}>

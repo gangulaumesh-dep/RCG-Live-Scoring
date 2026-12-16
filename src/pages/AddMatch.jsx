@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import MatchDirector from '../components/MatchDirector'
 import { simulateGrandFinal4Innings, simulateLeagueMatch } from '../utils/matchSimulator'
 import { analyzeScorebookImage, parseScorebookText } from '../utils/scorebookAnalyzer'
 import { getPlayers, getTeams, readStorage, writeStorage } from '../utils/storage'
@@ -208,6 +209,10 @@ function AddMatch() {
 
   const [editMatch, setEditMatch] = useState(() => readStorage('editMatch', null))
   const [finalSetup] = useState(() => readStorage('finalSetup', null))
+  const [playoffSetup] = useState(() => readStorage('playoffMatchSetup', null))
+  const [entryMode, setEntryMode] = useState(() =>
+    editMatch || finalSetup ? 'manual' : playoffSetup ? 'director' : 'director'
+  )
   const [lastQuickSimId, setLastQuickSimId] = useState(null)
 
   const initialIsFinal = Boolean(editMatch?.isGrandFinal || finalSetup?.isGrandFinal)
@@ -692,10 +697,41 @@ function AddMatch() {
           ? '✏️ Edit Match'
           : isGrandFinal
             ? '🏆 Grand Final (4-Innings Match)'
-            : '⚡ Live / Add Match'}
+            : '⚡ Live Match Center'}
       </h1>
 
-      {/* Scorebook Image Analyzer + Manual Review Panel */}
+      {!editMatch && (
+        <div className="rcg-filter-bar centered">
+          <button
+            type="button"
+            className={`intent-btn ${entryMode === 'director' ? 'active-intent' : ''}`}
+            onClick={() => setEntryMode('director')}
+          >
+            🎮 Match Director (Ball-by-Ball)
+          </button>
+          <button
+            type="button"
+            className={`intent-btn ${entryMode === 'manual' ? 'active-intent' : ''}`}
+            onClick={() => setEntryMode('manual')}
+          >
+            ✍️ Manual Entry / Quick Sim
+          </button>
+          <button
+            type="button"
+            className={`intent-btn ${entryMode === 'scanner' ? 'active-intent' : ''}`}
+            onClick={() => setEntryMode('scanner')}
+          >
+            📸 Scorebook Photo Scan
+          </button>
+        </div>
+      )}
+
+      {entryMode === 'director' && !editMatch && (
+        <MatchDirector initialConfig={playoffSetup} />
+      )}
+
+      {(entryMode === 'scanner' || (entryMode === 'manual' && !editMatch && previewUrl)) && (
+      /* Scorebook Image Analyzer + Manual Review Panel */
       <div className="record-card">
         <h2>📸 Scorebook Photo Analysis &amp; Manual Confirmation</h2>
         <p className="page-subtitle">
@@ -758,7 +794,13 @@ function AddMatch() {
                       ))}
                     </select>
 
-                    <button type="button" onClick={loadDraftIntoForm}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        loadDraftIntoForm()
+                        setEntryMode('manual')
+                      }}
+                    >
                       ✅ Load Draft for Manual Review
                     </button>
                   </>
@@ -768,7 +810,10 @@ function AddMatch() {
           </div>
         )}
       </div>
+      )}
 
+      {entryMode !== 'director' && (
+      <>
       {/* Match Setup */}
       <div className="record-card" style={{ marginTop: 16 }}>
         <div className="entry-header">
@@ -1098,6 +1143,8 @@ function AddMatch() {
           </button>
         )}
       </div>
+      </>
+      )}
     </div>
   )
 }
