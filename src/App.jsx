@@ -18,6 +18,7 @@ import History from './pages/History'
 import HallOfFame from './pages/HallOfFame'
 import SeasonManagement from './pages/SeasonManagement'
 import SquadManagement from './pages/SquadManagement'
+import MegaAuction from './pages/MegaAuction'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 function App() {
@@ -51,6 +52,7 @@ function App() {
   path="/squadmanagement"
   element={<SquadManagement />}
 />
+        <Route path="/auction" element={<MegaAuction />} />
         <Route
   path="/halloffame"
   element={<HallOfFame />}

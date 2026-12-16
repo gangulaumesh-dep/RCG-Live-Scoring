@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { getPlayers, getTeams, readStorage, writeStorage } from '../utils/storage'
+import { DEFAULT_SEASON, getPlayers, getTeams, readStorage, writeStorage } from '../utils/storage'
 import {
   applySeasonEndBonusRuns,
   calculateSeasonBonusPreview,
+  MAX_SEASON_RUNS,
+  MAX_SEASON_WICKETS,
   MIN_ELIGIBLE_MATCHES,
   resetSeasonEndBonusRuns,
 } from '../utils/seasonBonus'
@@ -11,7 +13,7 @@ import SquadManagement from './SquadManagement'
 
 function SeasonManagement() {
   const [season, setSeason] = useState(
-    () => Number(localStorage.getItem('currentSeason')) || 13
+    () => Number(localStorage.getItem('currentSeason')) || DEFAULT_SEASON
   )
   const [manualPotm, setManualPotm] = useState('')
   const [scaleMultiplier, setScaleMultiplier] = useState(1.0)
@@ -237,10 +239,10 @@ function SeasonManagement() {
         <h2>⚡ 5-Over League Season-End Bonus (Runs &amp; Wickets)</h2>
         <p className="page-subtitle">
           <strong>Eligibility:</strong> Minimum <strong>{MIN_ELIGIBLE_MATCHES} innings batted</strong> for Bonus Runs · Minimum{' '}
-          <strong>{MIN_ELIGIBLE_MATCHES} innings bowled</strong> for Bonus Wickets (since bowlers only bowl 1 over per 5-over match).
+          <strong>{MIN_ELIGIBLE_MATCHES} innings bowled</strong> for Bonus Wickets (1 over/match in 5-over league).
           <br />
-          <strong>Runs Formula:</strong> round(Bat Matches × Bat Rank Rate × Bat Role Weight × Scale) ·{' '}
-          <strong>Wickets Formula:</strong> round(Bowl Matches × Bowl Rank Rate × Bowl Role Weight × Scale)
+          <strong>Season Caps:</strong> League + Bonus capped at <strong>Max {MAX_SEASON_RUNS} Runs</strong> &amp;{' '}
+          <strong>Max {MAX_SEASON_WICKETS} Wickets</strong> per season.
         </p>
 
         <div className="rcg-filter-bar centered">

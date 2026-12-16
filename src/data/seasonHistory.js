@@ -131,6 +131,17 @@ const defaultSeasons = [
     purpleCapWickets: 23,
     potm: 'Irfan',
   },
+  {
+    season: 13,
+    champion: 'RES',
+    runnerUp: 'SLS',
+    captain: 'Umesh Jadeja',
+    orangeCap: 'KL Rahul',
+    orangeCapRuns: null,
+    purpleCap: 'Umesh Jadeja',
+    purpleCapWickets: null,
+    potm: 'T. Head',
+  },
 ]
 
 export default defaultSeasons

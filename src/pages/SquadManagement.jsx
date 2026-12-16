@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { calculatePlayerRating, getBasePriceCr, getRatingBadgeInfo } from '../utils/playerRating'
 import { getPlayers, getTeams, readStorage, writeStorage } from '../utils/storage'
+import { getOverallPlayerStats, getSeasonPlayerStats } from '../utils/updatePlayerStats'
 
 function SquadManagement() {
   const [teams, setTeams] = useState(() => getTeams())
@@ -15,6 +17,14 @@ function SquadManagement() {
   const [selectedCaptain, setSelectedCaptain] = useState('')
   const [transferPlayerId, setTransferPlayerId] = useState('')
   const [transferTargetTeam, setTransferTargetTeam] = useState('')
+  const [sortSquadBy, setSortSquadBy] = useState('rating-asc')
+  const [releaseThreshold, setReleaseThreshold] = useState(65)
+
+  const overallStats = getOverallPlayerStats()
+  const seasonStats = getSeasonPlayerStats()
+
+  const getPlayerRating = (player) =>
+    calculatePlayerRating(player, overallStats[player.name], seasonStats[player.name])
 
   const releasePlayer = (id) => {
     const playerToRelease = players.find((p) => p.id === id)
@@ -26,6 +36,34 @@ function SquadManagement() {
     setPlayers(updatedPlayers)
     setAvailablePlayers(updatedAvailable)
 
+    writeStorage('players', updatedPlayers)
+    writeStorage('availablePlayers', updatedAvailable)
+  }
+
+  const releaseLowRatedPlayers = () => {
+    const toRelease = players.filter(
+      (p) => p.team === selectedTeam && getPlayerRating(p) < releaseThreshold
+    )
+    if (toRelease.length === 0) {
+      alert(`No players in ${selectedTeam} have rating below ${releaseThreshold}.`)
+      return
+    }
+    if (
+      !window.confirm(
+        `Release ${toRelease.length} player(s) from ${selectedTeam} rated below ${releaseThreshold}? (${toRelease
+          .map((p) => `${p.name} ⭐${getPlayerRating(p)}`)
+          .join(', ')})`
+      )
+    ) {
+      return
+    }
+
+    const releaseIds = new Set(toRelease.map((p) => p.id))
+    const updatedPlayers = players.filter((p) => !releaseIds.has(p.id))
+    const updatedAvailable = [...availablePlayers, ...toRelease]
+
+    setPlayers(updatedPlayers)
+    setAvailablePlayers(updatedAvailable)
     writeStorage('players', updatedPlayers)
     writeStorage('availablePlayers', updatedAvailable)
   }
@@ -105,28 +143,71 @@ function SquadManagement() {
     alert(`${selectedCaptain} is now captain of ${selectedTeam}`)
   }
 
-  const teamSquad = players.filter((player) => player.team === selectedTeam)
+  const teamSquad = players
+    .filter((player) => player.team === selectedTeam)
+    .map((p) => ({ ...p, rating: getPlayerRating(p) }))
+    .sort((a, b) => {
+      if (sortSquadBy === 'rating-asc') return a.rating - b.rating
+      if (sortSquadBy === 'rating-desc') return b.rating - a.rating
+      return a.name.localeCompare(b.name)
+    })
+
+  const lowRatedCount = teamSquad.filter((p) => p.rating < releaseThreshold).length
 
   return (
     <div className="squad-management-page">
-      <h1>👥 Squad Management</h1>
+      <h1>👥 Squad &amp; Rating-Based Releases</h1>
 
-      <h2>Select Team</h2>
+      <div className="rcg-filter-bar centered">
+        <select
+          value={selectedTeam}
+          onChange={(e) => {
+            setSelectedTeam(e.target.value)
+            setSelectedCaptain('')
+            setTransferPlayerId('')
+          }}
+        >
+          {teams.map((team) => (
+            <option key={team.id} value={team.shortName}>
+              {team.shortName} - {team.name}
+            </option>
+          ))}
+        </select>
 
-      <select
-        value={selectedTeam}
-        onChange={(e) => {
-          setSelectedTeam(e.target.value)
-          setSelectedCaptain('')
-          setTransferPlayerId('')
-        }}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.shortName}>
-            {team.shortName} - {team.name}
-          </option>
-        ))}
-      </select>
+        <select value={sortSquadBy} onChange={(e) => setSortSquadBy(e.target.value)}>
+          <option value="rating-asc">Sort Squad: Lowest Rating First (Release Candidates)</option>
+          <option value="rating-desc">Sort Squad: Highest Rating First (Keep Core)</option>
+          <option value="name">Sort Squad: Name (A-Z)</option>
+        </select>
+      </div>
+
+      {/* Rating-Guided Release Advisor */}
+      <div className="record-card" style={{ marginBottom: 16 }}>
+        <h2>💡 Post-Season Release Advisor ({selectedTeam})</h2>
+        <p className="page-subtitle">
+          Players are rated 45–99 from Season 1+ career stats and current season form. Lower-rated players are highlighted for release before Mega Auction.
+        </p>
+        <div className="rcg-filter-bar centered" style={{ marginBottom: 0 }}>
+          <select
+            value={releaseThreshold}
+            onChange={(e) => setReleaseThreshold(Number(e.target.value))}
+          >
+            <option value={55}>Recommend Release: Rating &lt; 55</option>
+            <option value={60}>Recommend Release: Rating &lt; 60</option>
+            <option value={65}>Recommend Release: Rating &lt; 65</option>
+            <option value={70}>Recommend Release: Rating &lt; 70</option>
+            <option value={75}>Recommend Release: Rating &lt; 75</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={releaseLowRatedPlayers}
+            disabled={lowRatedCount === 0}
+          >
+            ⚡ Release {lowRatedCount} Low-Rated (&lt;{releaseThreshold}) Players
+          </button>
+        </div>
+      </div>
 
       <div className="dashboard-grid">
         <div className="record-card">
@@ -162,9 +243,9 @@ function SquadManagement() {
           {availablePlayers.length === 0 ? (
             <p>No released players in the pool.</p>
           ) : (
-            availablePlayers.map((player) => (
+            availablePlayers.slice(0, 8).map((player) => (
               <p key={player.id}>
-                {player.name} ({player.role})
+                {player.name} ({player.role} · ⭐{getPlayerRating(player)})
               </p>
             ))
           )}
@@ -180,7 +261,7 @@ function SquadManagement() {
             <option value="">Select Player</option>
             {availablePlayers.map((player) => (
               <option key={player.id} value={player.id}>
-                {player.name} ({player.role})
+                {player.name} ({player.role} · ⭐{getPlayerRating(player)})
               </option>
             ))}
           </select>
@@ -198,7 +279,7 @@ function SquadManagement() {
             <option value="">Select {selectedTeam} Player</option>
             {teamSquad.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.role})
+                {p.name} ({p.role} · ⭐{p.rating})
               </option>
             ))}
           </select>
@@ -244,20 +325,36 @@ function SquadManagement() {
         </div>
       </div>
 
-      <div className="record-card">
+      <div className="record-card" style={{ marginTop: 16 }}>
         <h2>
           {selectedTeam} Squad ({teamSquad.length})
         </h2>
 
         <div className="squad-pill-grid">
-          {teamSquad.map((player) => (
-            <div key={player.id} className="squad-pill-item">
-              <span>
-                {player.name} <span className={`role-badge ${player.role}`}>{player.role}</span>
-              </span>
-              <button onClick={() => releasePlayer(player.id)}>Release</button>
-            </div>
-          ))}
+          {teamSquad.map((player) => {
+            const badge = getRatingBadgeInfo(player.rating)
+            const recommendRelease = player.rating < releaseThreshold
+            return (
+              <div
+                key={player.id}
+                className="squad-pill-item"
+                style={
+                  recommendRelease
+                    ? { borderColor: 'rgba(251, 113, 133, 0.55)', background: 'rgba(251, 113, 133, 0.08)' }
+                    : undefined
+                }
+              >
+                <div>
+                  <strong>{player.name}</strong>{' '}
+                  <span className={`role-badge ${player.role}`}>{player.role}</span>
+                  <div style={{ fontSize: '0.78rem', color: badge.color, marginTop: 4 }}>
+                    ⭐ {player.rating} ({badge.label}) · Base ₹{getBasePriceCr(player.rating)} Cr
+                  </div>
+                </div>
+                <button onClick={() => releasePlayer(player.id)}>Release</button>
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>

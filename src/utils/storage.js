@@ -134,3 +134,6 @@ export function getTeamTheme(shortName) {
   return TEAM_COLORS[shortName] || { primary: '#38bdf8', soft: 'rgba(56, 189, 248, 0.16)' }
 }
 
+export const DEFAULT_SEASON = 14
+
+

@@ -1,5 +1,5 @@
 import careerStats from '../data/careerStats'
-import { readStorage, writeStorage } from './storage'
+import { DEFAULT_SEASON, readStorage, writeStorage } from './storage'
 
 export function createEmptyStat(base = null) {
   if (base) {
@@ -247,7 +247,7 @@ export function recalculatePlayerStats(matches, storageKey) {
   matches.forEach((match) => {
     applyMatchToStats(rebuilt, match, false)
   })
-  const currentSeason = String(localStorage.getItem('currentSeason') || 13)
+  const currentSeason = String(localStorage.getItem('currentSeason') || DEFAULT_SEASON)
   const bonusHistory = readStorage('seasonBonusHistory', {})
   const currentEntry = bonusHistory[currentSeason]
   if (currentEntry) {
@@ -348,3 +348,33 @@ export function calculateSeasonPOTM(seasonStats = getSeasonPlayerStats(), matche
 
   return ranked[0]?.name || ''
 }
+
+/**
+ * Save a simulated match while automatically deleting any older simulation
+ * matching `replaceId` or `newMatch.simSlotKey` to prevent duplicate records.
+ */
+export function saveOrReplaceSimulatedMatch(newMatch, replaceId = null) {
+  const shouldRemove = (m) =>
+    (replaceId !== null && m.id === replaceId) ||
+    (Boolean(newMatch.simSlotKey) && m.simSlotKey === newMatch.simSlotKey)
+
+  const seasonMatches = readStorage('matches', [])
+  const filteredSeason = seasonMatches.filter((m) => !shouldRemove(m))
+  const updatedSeason = [...filteredSeason, newMatch]
+  writeStorage('matches', updatedSeason)
+
+  const allTimeMatches = readStorage('allTimeMatches', [])
+  const filteredAllTime = allTimeMatches.filter((m) => !shouldRemove(m))
+  const updatedAllTime = [...filteredAllTime, newMatch]
+  writeStorage('allTimeMatches', updatedAllTime)
+
+  if (filteredSeason.length !== seasonMatches.length) {
+    recalculatePlayerStats(updatedSeason, 'seasonPlayerStats')
+    recalculatePlayerStats(updatedAllTime, 'allTimePlayerStats')
+  } else {
+    updatePlayerStats(newMatch)
+  }
+
+  return updatedSeason
+}
+

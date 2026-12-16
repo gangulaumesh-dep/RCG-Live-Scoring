@@ -6,6 +6,7 @@ import { getPlayers, getTeams, readStorage, writeStorage } from '../utils/storag
 import {
   calculateMatchPOTM,
   recalculatePlayerStats,
+  saveOrReplaceSimulatedMatch,
   updatePlayerStats,
 } from '../utils/updatePlayerStats'
 
@@ -207,6 +208,7 @@ function AddMatch() {
 
   const [editMatch, setEditMatch] = useState(() => readStorage('editMatch', null))
   const [finalSetup] = useState(() => readStorage('finalSetup', null))
+  const [lastQuickSimId, setLastQuickSimId] = useState(null)
 
   const initialIsFinal = Boolean(editMatch?.isGrandFinal || finalSetup?.isGrandFinal)
   const [matchFormat, setMatchFormat] = useState(initialIsFinal ? 'final-4inn' : '5')
@@ -495,11 +497,8 @@ function AddMatch() {
         ...sim,
         isPlayoff: Boolean(isGrandFinal && finalSetup),
       }
-      const oldMatches = readStorage('matches', [])
-      writeStorage('matches', [...oldMatches, matchObj])
-      const allTimeMatches = readStorage('allTimeMatches', [])
-      writeStorage('allTimeMatches', [...allTimeMatches, matchObj])
-      updatePlayerStats(matchObj)
+      saveOrReplaceSimulatedMatch(matchObj, lastQuickSimId)
+      setLastQuickSimId(matchObj.id)
 
       if (isGrandFinal && finalSetup) {
         const runnerUp = matchObj.winner === team1 ? team2 : team1
@@ -512,7 +511,6 @@ function AddMatch() {
       alert(
         `Simulated & Saved: ${matchObj.team1} ${matchObj.score1} vs ${matchObj.team2} ${matchObj.score2} — ${matchObj.result} (POTM: ${matchObj.manOfTheMatch})`
       )
-      resetForm()
       return
     }
 
@@ -784,13 +782,20 @@ function AddMatch() {
               🎲 Simulate Match (Preview &amp; Edit)
             </button>
             {!editMatch && (
-              <button
-                type="button"
-                onClick={() => handleSimulateIntoForm(true)}
-                disabled={!team1 || !team2 || team1 === team2}
-              >
-                ⚡ Quick Simulate &amp; Save
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleSimulateIntoForm(true)}
+                  disabled={!team1 || !team2 || team1 === team2}
+                >
+                  {lastQuickSimId ? '🔄 Re-Simulate & Replace' : '⚡ Quick Simulate & Save'}
+                </button>
+                {lastQuickSimId && (
+                  <button type="button" onClick={() => setLastQuickSimId(null)}>
+                    ➕ Next Match
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -816,6 +821,7 @@ function AddMatch() {
               onChange={(e) => {
                 const val = e.target.value
                 setTeam1(val)
+                setLastQuickSimId(null)
                 syncInningsFromToss(val, team2, tossWinner, electedTo)
               }}
             >
@@ -835,6 +841,7 @@ function AddMatch() {
               onChange={(e) => {
                 const val = e.target.value
                 setTeam2(val)
+                setLastQuickSimId(null)
                 syncInningsFromToss(team1, val, tossWinner, electedTo)
               }}
             >

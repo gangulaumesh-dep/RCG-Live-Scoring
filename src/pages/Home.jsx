@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import defaultSeasons from '../data/seasonHistory'
 import MatchCard from '../components/MatchCard'
-import { computePointsTable, getTeams, readStorage } from '../utils/storage'
+import { computePointsTable, DEFAULT_SEASON, getTeams, readStorage } from '../utils/storage'
 import { getOverallPlayerStats, getSeasonPlayerStats } from '../utils/updatePlayerStats'
 
 function Home() {
   const navigate = useNavigate()
   const [quickTeam, setQuickTeam] = useState('')
 
-  const season = localStorage.getItem('currentSeason') || 13
+  const season = localStorage.getItem('currentSeason') || DEFAULT_SEASON
   const savedHistory = readStorage('seasonHistory', [])
   const allHistory = [...defaultSeasons, ...savedHistory]
   const lastSeason = allHistory[allHistory.length - 1]
@@ -44,17 +44,69 @@ function Home() {
     (a, b) => (b.wickets || 0) - (a.wickets || 0)
   )[0]
 
-  const tableLeader = teams[0]
   const recentMatches = matches.slice(-3).reverse()
+
+  const wccModes = [
+    {
+      to: '/add-match',
+      icon: '🏏',
+      title: 'Match Center',
+      desc: 'Add, scan scorebook photo, or simulate 5-over league matches',
+      tag: 'LIVE SCORING',
+      accent: '#fbbf24',
+    },
+    {
+      to: '/auction',
+      icon: '🔨',
+      title: 'Season 14 Mega Auction',
+      desc: 'IPL-style ₹120 Cr purse, rating retentions, RTM & AI bidding',
+      tag: 'MEGA AUCTION',
+      accent: '#f97316',
+    },
+    {
+      to: '/pointstable',
+      icon: '🏆',
+      title: 'Tournament & Playoffs',
+      desc: 'Points Table, NRR, E1–E3, Q1–Q2 & 4-Innings Grand Final',
+      tag: 'ROAD TO FINAL',
+      accent: '#10b981',
+    },
+    {
+      to: '/teams',
+      icon: '🛡️',
+      title: 'Teams & Releases',
+      desc: 'Present season squad stats & rating-based release advisor',
+      tag: '10 FRANCHISES',
+      accent: '#38bdf8',
+    },
+    {
+      to: '/players',
+      icon: '📊',
+      title: 'Players & Rankings',
+      desc: 'From Season 1 career stats, #1 All-Rounder & Records',
+      tag: '180 PLAYERS',
+      accent: '#8b5cf6',
+    },
+    {
+      to: '/seasonmanagement',
+      icon: '⚙️',
+      title: 'Season, Bonus & Legacy',
+      desc: '5-Over Bonus Runs/Wickets (max 1000R/30W), S1–S13 History & HoF',
+      tag: 'COMMISSIONER',
+      accent: '#ec4899',
+    },
+  ]
 
   return (
     <div className="home-page">
       <div className="rcg-hero">
         <div>
-          <span className="rcg-live-pill">SEASON {season} · 5-OVER LEAGUE</span>
-          <h1>🏏 RCG League Management System</h1>
+          <span className="rcg-live-pill">SEASON {season} · MEGA AUCTION &amp; 5-OVER LEAGUE</span>
+          <h1>🏏 RCG Cricket Championship</h1>
           <p className="page-subtitle">
-            Official Match Center · Season 1–{season} Career Records · Live Standings &amp; Bonus Scaling
+            Defending Champion: <strong>{lastSeason?.champion || 'RES'}</strong> · Captain:{' '}
+            <strong>{lastSeason?.captain || 'Umesh Jadeja'}</strong> · S13 POTT:{' '}
+            <strong>{lastSeason?.potm || 'T. Head'}</strong>
           </p>
         </div>
 
@@ -75,10 +127,29 @@ function Home() {
             ))}
           </select>
 
-          <button onClick={() => navigate('/add-match')}>+ Add Live Match</button>
+          <button onClick={() => navigate('/auction')}>🔨 Open S14 Mega Auction</button>
+          <button onClick={() => navigate('/add-match')}>+ Play / Sim Match</button>
         </div>
       </div>
 
+      {/* WCC-Style Game Mode Hub */}
+      <h2>🎮 Game Modes</h2>
+      <div className="wcc-lobby-grid">
+        {wccModes.map((mode) => (
+          <Link key={mode.to} to={mode.to} className="wcc-mode-tile" style={{ borderTopColor: mode.accent }}>
+            <div className="wcc-tile-head">
+              <span className="wcc-tile-icon">{mode.icon}</span>
+              <span className="mode-chip" style={{ borderColor: mode.accent, color: mode.accent }}>
+                {mode.tag}
+              </span>
+            </div>
+            <h3>{mode.title}</h3>
+            <p>{mode.desc}</p>
+          </Link>
+        ))}
+      </div>
+
+      <h2 style={{ marginTop: 26 }}>📈 Live Season {season} &amp; All-Time Snapshot</h2>
       <div className="dashboard-grid">
         <div className="record-card">
           <h2>🏆 Current Season</h2>
@@ -87,7 +158,7 @@ function Home() {
 
         <div className="record-card">
           <h2>👑 Defending Champion</h2>
-          <p className="hero-metric">{lastSeason?.champion || '-'}</p>
+          <p className="hero-metric">{lastSeason?.champion || 'RES'}</p>
         </div>
 
         <div className="record-card">
@@ -105,12 +176,6 @@ function Home() {
         <div className="record-card">
           <h2>📊 Matches Played</h2>
           <p className="hero-metric">{matches.length}</p>
-        </div>
-
-        <div className="record-card">
-          <h2>🥇 Table Topper</h2>
-          <p>{tableLeader?.shortName || '-'}</p>
-          <p className="hero-metric">{tableLeader?.points || 0} Pts</p>
         </div>
 
         <div className="record-card">

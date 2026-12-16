@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { simulateFiveOverMatch, simulateGrandFinal4Innings } from '../utils/matchSimulator'
 import { computePointsTable, getTeams, readStorage, writeStorage } from '../utils/storage'
-import { updatePlayerStats } from '../utils/updatePlayerStats'
+import { saveOrReplaceSimulatedMatch } from '../utils/updatePlayerStats'
 
 function PlayoffMatchCard({
   title,
@@ -107,13 +107,9 @@ function Playoffs() {
     }
   }, [winnerE1, winnerE2, winnerQ1, winnerE3, winnerQ2, champion, runnerUp, simLogs])
 
-  const persistSimulatedMatch = (matchObj) => {
+  const persistSimulatedMatch = (matchObj, prevId = null) => {
     if (!recordSimulatedStats) return
-    const seasonMatches = readStorage('matches', [])
-    writeStorage('matches', [...seasonMatches, matchObj])
-    const allTime = readStorage('allTimeMatches', [])
-    writeStorage('allTimeMatches', [...allTime, matchObj])
-    updatePlayerStats(matchObj)
+    saveOrReplaceSimulatedMatch(matchObj, prevId)
   }
 
   const handleE1Change = (value) => {
@@ -149,20 +145,28 @@ function Playoffs() {
 
   const runSim = (key, tA, tB, onWin) => {
     if (!tA || !tB) return
-    const sim = { ...simulateFiveOverMatch(tA, tB), isPlayoff: true, playoffRound: key }
-    persistSimulatedMatch(sim)
+    const prevId = simLogs[key]?.id || null
+    const sim = {
+      ...simulateFiveOverMatch(tA, tB),
+      isPlayoff: true,
+      playoffRound: key,
+      simSlotKey: `playoff_${key}`,
+    }
+    persistSimulatedMatch(sim, prevId)
     setSimLogs((prev) => ({ ...prev, [key]: sim }))
     onWin(sim.winner)
   }
 
   const runGrandFinalSim = () => {
     if (!winnerQ1 || !winnerQ2) return
+    const prevId = simLogs.Final?.id || null
     const sim = {
       ...simulateGrandFinal4Innings(winnerQ1, winnerQ2),
       isPlayoff: true,
       playoffRound: 'Final',
+      simSlotKey: 'playoff_Final',
     }
-    persistSimulatedMatch(sim)
+    persistSimulatedMatch(sim, prevId)
     setSimLogs((prev) => ({ ...prev, Final: sim }))
     setChampion(sim.winner)
   }

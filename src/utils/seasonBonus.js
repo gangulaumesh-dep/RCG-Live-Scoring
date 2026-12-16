@@ -1,8 +1,10 @@
 import careerStats from '../data/careerStats'
-import { getPlayers, readStorage, writeStorage } from './storage'
+import { DEFAULT_SEASON, getPlayers, readStorage, writeStorage } from './storage'
 import { finalizeComputedRates, getOverallPlayerStats } from './updatePlayerStats'
 
 export const MIN_ELIGIBLE_MATCHES = 5
+export const MAX_SEASON_RUNS = 1000
+export const MAX_SEASON_WICKETS = 30
 
 /** Return bonus runs per batted match tier based on batting rank. */
 export function getRankBonusPerMatch(rank) {
@@ -39,9 +41,9 @@ export function getBowlRoleWeight(role) {
 
 /**
  * Compute season rankings & formula-based bonus runs AND bonus wickets.
- * Eligibility:
- *   - Batting Bonus Runs: player must have batted in >= 5 matches (battingMatches >= 5)
- *   - Bowling Bonus Wickets: player must have bowled in >= 5 matches (bowlingMatches >= 5)
+ * Eligibility & Caps:
+ *   - Batting Bonus Runs: battingMatches >= 5; season total (league + bonus) capped at 1000.
+ *   - Bowling Bonus Wickets: bowlingMatches >= 5; season total (league + bonus) capped at 30.
  */
 export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
   const players = getPlayers()
@@ -82,7 +84,6 @@ export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
       }
     })
 
-  // Rank for batting bonus
   const batRanked = [...activeEntries].sort((a, b) => {
     if (b.batPoints !== a.batPoints) return b.batPoints - a.batPoints
     if (b.currentRuns !== a.currentRuns) return b.currentRuns - a.currentRuns
@@ -93,7 +94,6 @@ export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
     batRankMap[p.name] = idx + 1
   })
 
-  // Rank for bowling bonus
   const bowlRanked = [...activeEntries].sort((a, b) => {
     if (b.bowlPoints !== a.bowlPoints) return b.bowlPoints - a.bowlPoints
     if (b.currentWickets !== a.currentWickets) return b.currentWickets - a.currentWickets
@@ -104,7 +104,6 @@ export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
     bowlRankMap[p.name] = idx + 1
   })
 
-  // Overall combined rank for table display
   const overallSorted = [...activeEntries].sort((a, b) => {
     if (b.perfPoints !== a.perfPoints) return b.perfPoints - a.perfPoints
     if (b.currentRuns !== a.currentRuns) return b.currentRuns - a.currentRuns
@@ -121,15 +120,20 @@ export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
 
     const ratePerMatch = getRankBonusPerMatch(batRank)
     const roleWeight = getRoleWeight(entry.role)
-    const bonusRuns = batEligible
+    const rawBonusRuns = batEligible
       ? Math.round(entry.battingMatches * ratePerMatch * roleWeight * scaleMultiplier)
       : 0
+    const bonusRuns = Math.max(0, Math.min(rawBonusRuns, MAX_SEASON_RUNS - entry.currentRuns))
 
     const bowlRatePerMatch = getBowlRankBonusPerMatch(bowlRank)
     const bowlRoleWeight = getBowlRoleWeight(entry.role)
-    const bonusWickets = bowlEligible
+    const rawBonusWickets = bowlEligible
       ? Math.round(entry.bowlingMatches * bowlRatePerMatch * bowlRoleWeight * scaleMultiplier)
       : 0
+    const bonusWickets = Math.max(
+      0,
+      Math.min(rawBonusWickets, MAX_SEASON_WICKETS - entry.currentWickets)
+    )
 
     return {
       ...entry,
@@ -144,14 +148,14 @@ export function calculateSeasonBonusPreview(scaleMultiplier = 1.0) {
       bowlRoleWeight,
       bonusRuns,
       bonusWickets,
-      projectedRuns: entry.currentRuns + bonusRuns,
-      projectedWickets: entry.currentWickets + bonusWickets,
+      projectedRuns: Math.min(MAX_SEASON_RUNS, entry.currentRuns + bonusRuns),
+      projectedWickets: Math.min(MAX_SEASON_WICKETS, entry.currentWickets + bonusWickets),
     }
   })
 }
 
 /** Apply calculated season-end bonus runs & wickets to seasonPlayerStats and seasonBonusHistory. */
-export function applySeasonEndBonusRuns(season, scaleMultiplier = 1.0) {
+export function applySeasonEndBonusRuns(season = DEFAULT_SEASON, scaleMultiplier = 1.0) {
   const seasonKey = String(season)
   const bonusHistory = readStorage('seasonBonusHistory', {})
   if (bonusHistory[seasonKey]) {
@@ -172,8 +176,14 @@ export function applySeasonEndBonusRuns(season, scaleMultiplier = 1.0) {
     if (row.bonusWickets > 0) wicketBonuses[row.name] = row.bonusWickets
 
     if (seasonStats[row.name]) {
-      seasonStats[row.name].runs = (seasonStats[row.name].runs || 0) + row.bonusRuns
-      seasonStats[row.name].wickets = (seasonStats[row.name].wickets || 0) + row.bonusWickets
+      seasonStats[row.name].runs = Math.min(
+        MAX_SEASON_RUNS,
+        (seasonStats[row.name].runs || 0) + row.bonusRuns
+      )
+      seasonStats[row.name].wickets = Math.min(
+        MAX_SEASON_WICKETS,
+        (seasonStats[row.name].wickets || 0) + row.bonusWickets
+      )
       finalizeComputedRates(seasonStats[row.name])
     }
   })

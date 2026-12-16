@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import MatchCard from '../components/MatchCard'
 import { simulateLeagueMatch } from '../utils/matchSimulator'
-import { getTeams, readStorage, writeStorage } from '../utils/storage'
-import { updatePlayerStats } from '../utils/updatePlayerStats'
+import { getTeams, readStorage } from '../utils/storage'
+import { saveOrReplaceSimulatedMatch } from '../utils/updatePlayerStats'
 
 function Matches() {
   const [teamFilter, setTeamFilter] = useState('')
@@ -11,6 +11,7 @@ function Matches() {
   const [simTeam1, setSimTeam1] = useState('')
   const [simTeam2, setSimTeam2] = useState('')
   const [simOvers, setSimOvers] = useState('5')
+  const [activeSimId, setActiveSimId] = useState(null)
   const [matches, setMatches] = useState(() => readStorage('matches', []))
 
   const teams = getTeams()
@@ -25,13 +26,9 @@ function Matches() {
       return
     }
     const sim = simulateLeagueMatch(simTeam1, simTeam2, Number(simOvers) || 5)
-    const updatedSeason = [...matches, sim]
+    const updatedSeason = saveOrReplaceSimulatedMatch(sim, activeSimId)
     setMatches(updatedSeason)
-    writeStorage('matches', updatedSeason)
-
-    const allTime = readStorage('allTimeMatches', [])
-    writeStorage('allTimeMatches', [...allTime, sim])
-    updatePlayerStats(sim)
+    setActiveSimId(sim.id)
     alert(`Simulated: ${sim.team1} ${sim.score1} vs ${sim.team2} ${sim.score2} — ${sim.result}`)
   }
 
@@ -54,8 +51,17 @@ function Matches() {
 
       <div className="record-card" style={{ marginBottom: 18 }}>
         <h2>🎲 Simulate League Match</h2>
+        <p className="page-subtitle">
+          Re-simulating the same match automatically replaces the older simulation with the newest result to avoid duplicates.
+        </p>
         <div className="rcg-filter-bar centered" style={{ marginBottom: 0 }}>
-          <select value={simTeam1} onChange={(e) => setSimTeam1(e.target.value)}>
+          <select
+            value={simTeam1}
+            onChange={(e) => {
+              setSimTeam1(e.target.value)
+              setActiveSimId(null)
+            }}
+          >
             <option value="">Select Team 1</option>
             {teams.map((t) => (
               <option key={t.id} value={t.shortName}>
@@ -64,7 +70,13 @@ function Matches() {
             ))}
           </select>
 
-          <select value={simTeam2} onChange={(e) => setSimTeam2(e.target.value)}>
+          <select
+            value={simTeam2}
+            onChange={(e) => {
+              setSimTeam2(e.target.value)
+              setActiveSimId(null)
+            }}
+          >
             <option value="">Select Team 2</option>
             {teams.map((t) => (
               <option key={t.id} value={t.shortName}>
@@ -84,8 +96,14 @@ function Matches() {
             onClick={handleQuickSimulate}
             disabled={!simTeam1 || !simTeam2 || simTeam1 === simTeam2}
           >
-            🎲 Simulate &amp; Save Match
+            {activeSimId ? '🔄 Re-Simulate (Replace Latest)' : '🎲 Simulate & Save Match'}
           </button>
+
+          {activeSimId && (
+            <button type="button" onClick={() => setActiveSimId(null)}>
+              ➕ Start Next Match
+            </button>
+          )}
         </div>
       </div>
 

@@ -49,7 +49,14 @@ function Rankings() {
     .sort((a, b) => b.points - a.points)
     .slice(0, 15)
 
+  // All-Rounder Rankings (true dual-skill all-rounders: must have both runs & wickets)
   const allRounderRankings = [...players]
+    .filter(
+      (player) =>
+        ['AR', 'FAR', 'SAR'].includes(player.role) &&
+        (player.runs || 0) > 0 &&
+        (player.wickets || 0) > 0
+    )
     .map((player) => ({
       ...player,
       points:
